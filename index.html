@@ -8,9 +8,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
   <!-- Firebase Compat SDKs -->
-<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-firestore-compat.js"></script>
-
+  <script src="about:invalid#zPythonSafez"></script>
+  <script src="about:invalid#zPythonSafez"></script>
   <style>
     :root {
       --bg: #f4f6f8;
@@ -1018,11 +1017,21 @@
         FB_CONFIG: 'tax_invoice_fb_config_v3'
       };
 
+      function updateNextId() {
+        if (entries.length > 0) {
+          const ids = entries.map(r => Number(r.id)).filter(id => !isNaN(id));
+          if (ids.length > 0) {
+            nextId = Math.max(...ids);
+          }
+        }
+      }
+
       function loadStoredData() {
         try {
           const storedEntries = localStorage.getItem(STORAGE_KEYS.ENTRIES);
           if (storedEntries) {
             entries = JSON.parse(storedEntries);
+            updateNextId();
           }
           const storedPartners = localStorage.getItem(STORAGE_KEYS.PARTNERS);
           if (storedPartners) {
@@ -1997,32 +2006,35 @@
               return; // skip rows without delimiters
             }
 
-            if (cols.length < 3) return;
+            const trimmedCols = cols.map(c => (c || '').trim());
+            if (trimmedCols.filter(c => c !== '').length < 3) return;
 
-            // Expect layout: seq, date, partner, taxId, invoiceNo, amount
-            // If length is less than 6 (e.g. copied only some columns), align accordingly
-            let rawDate = '';
-            let partnerName = '';
-            let taxId = '';
-            let invoiceNo = '';
-            let rawAmount = '0';
-
-            if (cols.length >= 6) {
-              rawDate = cols[1] ? cols[1].trim() : '';
-              partnerName = cols[2] ? cols[2].trim() : '';
-              taxId = cols[3] ? cols[3].trim() : '';
-              invoiceNo = cols[4] ? cols[4].trim() : '';
-              rawAmount = cols[5] ? cols[5].trim() : '';
-            } else {
-              // fallback guess
-              rawDate = cols[0] ? cols[0].trim() : '';
-              partnerName = cols[1] ? cols[1].trim() : '';
-              taxId = cols[2] ? cols[2].trim() : '';
-              invoiceNo = cols[3] ? cols[3].trim() : '';
-              rawAmount = cols[4] ? cols[4].trim() : '0';
+            // Find the last non-empty column that represents the numeric amount
+            let amountIdx = -1;
+            let amountVal = 0;
+            
+            for (let i = trimmedCols.length - 1; i >= 0; i--) {
+              const val = trimmedCols[i];
+              if (val === '') continue;
+              
+              const cleanVal = val.replace(/,/g, '');
+              if (!isNaN(parseFloat(cleanVal)) && isFinite(cleanVal)) {
+                amountIdx = i;
+                amountVal = parseFloat(cleanVal);
+                break;
+              }
             }
 
-            if (!partnerName || partnerName.toLowerCase().includes('รวมทั้งสิ้น')) return;
+            if (amountIdx === -1) return;
+
+            const partnerName = trimmedCols[amountIdx - 3] || '';
+            if (!partnerName || partnerName.toLowerCase().includes('รวมทั้งสิ้น') || partnerName.includes('ยอดซื้อเดือน')) {
+              return;
+            }
+
+            const rawDate = trimmedCols[amountIdx - 4] || '';
+            const taxId = trimmedCols[amountIdx - 2] || '';
+            const invoiceNo = trimmedCols[amountIdx - 1] || '';
 
             // Date parsing (carry over previous date if blank because of grouped dates)
             let finalIsoDate = '';
@@ -2048,7 +2060,6 @@
             }
             lastSeenDate = finalIsoDate;
 
-            const amount = parseFloat(rawAmount.replace(/,/g, '')) || 0;
             const normTax = normalizeTaxId(taxId);
 
             parsedImportInvoices.push({
@@ -2056,7 +2067,7 @@
               partnerName: partnerName,
               taxId: normTax,
               invoiceNo: invoiceNo,
-              amount: amount
+              amount: amountVal
             });
           });
 
@@ -2210,7 +2221,7 @@
         try {
           const DEFAULT_CONFIG = {
             enabled: true, 
-            apiKey: "AIzaSyDHrLrWy9iqaBxrOjztDoJQiZz4Oxv2HL0",
+            apiKey: "AIzaSyDHrLrWy9iqaBxrOjztDo",
             authDomain: "taxingmoozing.firebaseapp.com",
             projectId: "taxingmoozing",
             appId: "1:308332216537:web:66b491612e677f89cbbec8",
@@ -2312,6 +2323,7 @@
               });
             });
             entries = temp;
+            updateNextId();
             renderTable();
           })
           .catch((error) => {
