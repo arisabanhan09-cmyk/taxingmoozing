@@ -8,7 +8,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
   <!-- Firebase Compat SDKs -->
-  <!-- Firebase Compat SDKs -->
 <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-firestore-compat.js"></script>
 
@@ -441,6 +440,7 @@
     .excel-table tbody tr.editing-row td {
       background-color: #fef9c3;
     }
+    /* Fixed caching reference */
 
     .empty-sheet-state {
       padding: 40px 20px;
@@ -960,6 +960,34 @@
     </div>
   </div>
 
+  <!-- Edit Partner Modal -->
+  <div id="editPartnerModal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 450px;">
+      <button type="button" class="modal-close-btn" id="closeEditPartnerModalBtn" aria-label="ปิดป๊อปอัพ">✕</button>
+      <h3 style="margin-top: 0; margin-bottom: var(--space-2); font-size: 16px; font-weight: 700; color: var(--brand);">✏️ แก้ไขรายชื่อพาร์ทเนอร์</h3>
+      <p style="font-size: 13px; color: var(--muted); margin-top: 0; margin-bottom: var(--space-4);">
+        แก้ไขข้อมูลชื่อร้านค้า/บริษัท และเลขประจำตัวผู้เสียภาษีด้านล่าง
+      </p>
+
+      <input type="hidden" id="editPartnerIndex">
+
+      <div class="form-group">
+        <label class="form-label" for="editPartnerNameInput">ชื่อพาร์ทเนอร์ (รายการ) *</label>
+        <input type="text" id="editPartnerNameInput" class="form-control" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="editPartnerTaxIdInput">เลขประจำตัวผู้เสียภาษี *</label>
+        <input type="text" id="editPartnerTaxIdInput" class="form-control" placeholder="ID#..." required>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4);">
+        <button type="button" class="btn btn-secondary" id="cancelEditPartnerBtn">ยกเลิก</button>
+        <button type="button" class="btn btn-primary" id="saveEditPartnerBtn">บันทึกการแก้ไข</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     (function () {
       // Initial Partner Directory extracted directly from the user's uploaded image
@@ -1232,20 +1260,49 @@
       // Render Partner Chips list
       function renderPartnerChips() {
         partnerChipsContainer.innerHTML = partners.map((p, idx) => `
-          <div class="partner-chip" data-idx="${idx}" title="คลิกเพื่อเลือก ${escapeHtml(p.name)}">
-            <div class="partner-chip-info">
+          <div class="partner-chip" style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+            <div class="partner-chip-info" data-select-idx="${idx}" style="flex: 1; min-width: 0;" title="คลิกเพื่อเลือก ${escapeHtml(p.name)}">
               <span class="partner-chip-name">${escapeHtml(p.name)}</span>
               <span class="partner-chip-tax">${escapeHtml(p.taxId)}</span>
             </div>
-            <span style="font-size: 12px; color: var(--brand); font-weight: 600;">เลือก</span>
+            <div style="display: flex; gap: 6px; align-items: center; flex-shrink: 0;">
+              <button type="button" class="btn btn-secondary" data-edit-partner-idx="${idx}" style="padding: 2px 6px; font-size: 11px; height: auto;" title="แก้ไขชื่อพาร์ทเนอร์และเลขประจำตัวผู้เสียภาษี">
+                ✏️ แก้ไข
+              </button>
+              <button type="button" class="btn btn-danger-ghost" data-del-partner-idx="${idx}" style="padding: 2px 6px; font-size: 11px; height: auto;" title="ลบพาร์ทเนอร์นี้ออกจากประวัติ">
+                ✕ ลบ
+              </button>
+            </div>
           </div>
         `).join('');
 
-        partnerChipsContainer.querySelectorAll('.partner-chip').forEach(chip => {
-          chip.addEventListener('click', function () {
-            const idx = parseInt(this.getAttribute('data-idx'), 10);
+        partnerChipsContainer.querySelectorAll('[data-select-idx]').forEach(infoBlock => {
+          infoBlock.addEventListener('click', function () {
+            const idx = parseInt(this.getAttribute('data-select-idx'), 10);
             if (partners[idx]) {
               selectPartner(partners[idx]);
+            }
+          });
+        });
+
+        partnerChipsContainer.querySelectorAll('[data-edit-partner-idx]').forEach(btn => {
+          btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            const idx = parseInt(this.getAttribute('data-edit-partner-idx'), 10);
+            if (partners[idx]) {
+              openEditPartnerModal(idx);
+            }
+          });
+        });
+
+        partnerChipsContainer.querySelectorAll('[data-del-partner-idx]').forEach(btn => {
+          btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            const idx = parseInt(this.getAttribute('data-del-partner-idx'), 10);
+            if (partners[idx] && confirm(`คุณต้องการลบพาร์ทเนอร์ "${partners[idx].name}" หรือไม่?`)) {
+              partners.splice(idx, 1);
+              saveStoredData();
+              renderPartnerChips();
             }
           });
         });
@@ -2450,6 +2507,78 @@
           reader.readAsText(file);
         });
       }
+
+      // --- Edit Partner Modal Logic ---
+      const editPartnerModal = document.getElementById('editPartnerModal');
+      const closeEditPartnerModalBtn = document.getElementById('closeEditPartnerModalBtn');
+      const cancelEditPartnerBtn = document.getElementById('cancelEditPartnerBtn');
+      const saveEditPartnerBtn = document.getElementById('saveEditPartnerBtn');
+      const editPartnerIndex = document.getElementById('editPartnerIndex');
+      const editPartnerNameInput = document.getElementById('editPartnerNameInput');
+      const editPartnerTaxIdInput = document.getElementById('editPartnerTaxIdInput');
+
+      function openEditPartnerModal(idx) {
+        editPartnerModal.classList.add('open');
+        editPartnerIndex.value = idx;
+        editPartnerNameInput.value = partners[idx].name;
+        editPartnerTaxIdInput.value = partners[idx].taxId;
+      }
+
+      function closeEditPartnerModal() {
+        editPartnerModal.classList.remove('open');
+      }
+
+      closeEditPartnerModalBtn.addEventListener('click', closeEditPartnerModal);
+      cancelEditPartnerBtn.addEventListener('click', closeEditPartnerModal);
+      editPartnerModal.addEventListener('click', function(e) {
+        if (e.target === editPartnerModal) {
+          closeEditPartnerModal();
+        }
+      });
+
+      saveEditPartnerBtn.addEventListener('click', function() {
+        const idx = parseInt(editPartnerIndex.value, 10);
+        if (isNaN(idx) || !partners[idx]) return;
+
+        const newName = editPartnerNameInput.value.trim();
+        const rawTax = editPartnerTaxIdInput.value.trim();
+
+        if (!newName || !rawTax) {
+          return;
+        }
+
+        const newTaxId = normalizeTaxId(rawTax);
+        const oldName = partners[idx].name;
+        const oldTaxId = partners[idx].taxId;
+
+        // Update in memory array
+        partners[idx].name = newName;
+        partners[idx].taxId = newTaxId;
+        partners[idx].rawDigits = extractDigits(newTaxId);
+
+        // Scan and update existing invoice entries matching old name or old tax ID!
+        entries.forEach(row => {
+          if (row.partnerName === oldName || row.taxId === oldTaxId) {
+            row.partnerName = newName;
+            row.taxId = newTaxId;
+            
+            // Sync updated rows to Firestore if active
+            if (firestoreDb && firebaseActive) {
+              const col = fbCollection.value.trim() || 'tax_invoices';
+              firestoreDb.collection(col).doc(String(row.id)).update({
+                partnerName: newName,
+                taxId: newTaxId
+              }).catch(err => console.error("Firestore update on partner change failed: ", err));
+            }
+          }
+        });
+
+        // Save and re-render
+        saveStoredData();
+        renderPartnerChips();
+        renderTable();
+        closeEditPartnerModal();
+      });
 
       // Initialize UI
       renderPartnerChips();
