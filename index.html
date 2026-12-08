@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
   <!-- Firebase Compat SDKs -->
-   <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-firestore-compat.js"></script>
 
   <style>
@@ -2454,9 +2454,18 @@
                 amount: Number(data.amount) || 0
               });
             });
-            entries = temp;
-            updateNextId();
-            renderTable();
+            
+            if (temp.length > 0) {
+              entries = temp;
+              updateNextId();
+              renderTable();
+            } else if (entries.length > 0) {
+              // Cloud is empty, but we have local entries. Auto-sync them to the cloud!
+              syncWithFirestore();
+            } else {
+              entries = [];
+              renderTable();
+            }
             setConnectionStatus('success');
           })
           .catch((error) => {
