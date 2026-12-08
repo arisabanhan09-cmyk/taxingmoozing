@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
   <!-- Firebase Compat SDKs -->
- <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+   <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-firestore-compat.js"></script>
 
   <style>
@@ -627,6 +627,10 @@
         <button type="button" class="btn btn-secondary" id="openDbSettingsBtn" style="color: var(--accent); border-color: var(--accent);" title="เชื่อมต่อคลาวด์ Firebase Firestore เพื่อซิงก์และจัดเก็บข้อมูลออนไลน์">
           ⚙️ เชื่อมต่อ Firebase
         </button>
+        <div id="headerConnBadge" style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 20px; background: #fafafa; color: var(--muted); border: 1px solid var(--border);" title="แสดงสถานะการซิงก์ออนไลน์แบบเรียลไทม์">
+          <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #9b9b9b;" id="connBadgeDot"></span>
+          <span id="connBadgeText">กำลังเชื่อมต่อ...</span>
+        </div>
         <button type="button" class="btn btn-secondary" id="copyExcelBtn" title="คัดลอกตารางพร้อมสีและเส้นขอบไปวางใน Excel ได้ทันที">
           คัดลอกตารางวางใน Excel
         </button>
@@ -788,6 +792,15 @@
             <select id="filterMonthSelect" style="padding: 5px 10px; font-size: 13px; border: 1px solid var(--brand); border-radius: 6px; background: #ffffff; cursor: pointer; font-weight: 600; color: var(--brand);">
               <option value="all">แสดงทั้งหมด</option>
             </select>
+          </div>
+          <div class="inline-input-group" style="margin-top: var(--space-1);">
+            <label for="tableSearchInput" style="font-size: 13px; font-weight: 600; color: var(--accent);">🔍 ค้นหาในตาราง:</label>
+            <input
+              type="text"
+              id="tableSearchInput"
+              placeholder="ค้นหา เช่น ชื่อบริษัท, เลขผู้เสียภาษี, เลขที่ใบเสร็จ..."
+              style="padding: 5px 10px; font-size: 13px; border: 1px solid var(--border); border-radius: 6px; width: 260px;"
+            >
           </div>
         </div>
 
@@ -1353,6 +1366,16 @@
           bannerTitleCell.textContent = sheetTitleInput.value.trim() || 'ยอดซื้อรวมทุกเดือน';
         }
 
+        const searchQuery = (document.getElementById('tableSearchInput').value || '').trim().toLowerCase();
+        if (searchQuery) {
+          filteredEntries = filteredEntries.filter(r => 
+            (r.partnerName && r.partnerName.toLowerCase().includes(searchQuery)) ||
+            (r.taxId && r.taxId.toLowerCase().includes(searchQuery)) ||
+            (r.invoiceNo && r.invoiceNo.toLowerCase().includes(searchQuery)) ||
+            (r.date && formatDateMDY(r.date).toLowerCase().includes(searchQuery))
+          );
+        }
+
         const clearMonthBtn = document.getElementById('clearMonthBtn');
 
         if (filteredEntries.length === 0) {
@@ -1545,6 +1568,7 @@
       sheetTitleInput.addEventListener('input', renderTable);
       groupDateCheckbox.addEventListener('change', renderTable);
       filterMonthSelect.addEventListener('change', renderTable);
+      document.getElementById('tableSearchInput').addEventListener('input', renderTable);
 
       // Delete specific doc from Firestore when deleted in table
       function deleteFromFirestore(id) {
@@ -2315,6 +2339,55 @@
         firebaseConfigFields.style.display = this.checked ? 'block' : 'none';
       });
 
+      function setConnectionStatus(status, errorMsg) {
+        const headerConnBadge = document.getElementById('headerConnBadge');
+        const connBadgeDot = document.getElementById('connBadgeDot');
+        const connBadgeText = document.getElementById('connBadgeText');
+        const firebaseStatus = document.getElementById('firebaseStatus');
+
+        if (status === 'success') {
+          const colName = fbCollection.value.trim() || 'tax_invoices';
+          const successMsg = 'สถานะ: เชื่อมต่อคลาวด์สำเร็จ! กำลังใช้งาน Firestore (Collection: ' + colName + ')';
+          if (firebaseStatus) {
+            firebaseStatus.textContent = successMsg;
+            firebaseStatus.style.color = 'var(--brand)';
+          }
+          if (headerConnBadge && connBadgeDot && connBadgeText) {
+            headerConnBadge.style.background = '#e8f5ee';
+            headerConnBadge.style.borderColor = 'var(--brand)';
+            headerConnBadge.style.color = 'var(--brand)';
+            connBadgeDot.style.background = 'var(--brand)';
+            connBadgeText.textContent = 'เชื่อมต่อออนไลน์แล้ว';
+          }
+        } else if (status === 'error') {
+          const failureMsg = '⚠️ ' + (errorMsg || 'เกิดข้อผิดพลาดด้านสิทธิ์ (Permission Denied) กรุณาแก้ไขแท็บ Rules ใน Firebase Console ให้เป็น allow read, write: if true;');
+          if (firebaseStatus) {
+            firebaseStatus.textContent = failureMsg;
+            firebaseStatus.style.color = 'var(--danger)';
+          }
+          if (headerConnBadge && connBadgeDot && connBadgeText) {
+            headerConnBadge.style.background = '#ffebe9';
+            headerConnBadge.style.borderColor = 'var(--danger)';
+            headerConnBadge.style.color = 'var(--danger)';
+            connBadgeDot.style.background = 'var(--danger)';
+            connBadgeText.textContent = 'การเชื่อมต่อผิดพลาด';
+          }
+        } else {
+          const offlineMsg = 'สถานะ: กำลังใช้งานระบบบันทึกในเครื่อง (LocalStorage)';
+          if (firebaseStatus) {
+            firebaseStatus.textContent = offlineMsg;
+            firebaseStatus.style.color = 'var(--muted)';
+          }
+          if (headerConnBadge && connBadgeDot && connBadgeText) {
+            headerConnBadge.style.background = '#fafafa';
+            headerConnBadge.style.borderColor = 'var(--border)';
+            headerConnBadge.style.color = 'var(--muted)';
+            connBadgeDot.style.background = '#9b9b9b';
+            connBadgeText.textContent = 'ใช้งานในเครื่อง (LocalStorage)';
+          }
+        }
+      }
+
       function initFirebaseConnection() {
         try {
           const DEFAULT_CONFIG = {
@@ -2336,7 +2409,6 @@
           }
 
           if (parsed && parsed.enabled && typeof firebase !== 'undefined') {
-            // check if configuration is set
             if (parsed.apiKey && parsed.projectId && parsed.appId) {
               if (firebase.apps.length === 0) {
                 firebase.initializeApp({
@@ -2348,22 +2420,20 @@
               }
               firestoreDb = firebase.firestore();
               firebaseActive = true;
-              firebaseStatus.textContent = 'สถานะ: เชื่อมต่อคลาวด์สำเร็จ! กำลังใช้งาน Firestore (Collection: ' + (parsed.collection || 'tax_invoices') + ')';
-              firebaseStatus.style.color = 'var(--brand)';
+              setConnectionStatus('success');
               
               // Fetch collection
               fetchFromFirestore();
             } else {
-              firebaseStatus.textContent = 'สถานะ: ไม่สามารถเชื่อมต่อได้ (กรอกข้อมูล Firebase ไม่ครบถ้วน)';
-              firebaseStatus.style.color = 'var(--danger)';
+              setConnectionStatus('error', 'ไม่สามารถเชื่อมต่อได้ (กรอกข้อมูล Firebase ไม่ครบถ้วน)');
             }
           } else {
             firebaseActive = false;
-            firebaseStatus.textContent = 'สถานะ: กำลังใช้งานระบบบันทึกในเครื่อง (LocalStorage)';
-            firebaseStatus.style.color = 'var(--muted)';
+            setConnectionStatus('offline');
           }
         } catch (e) {
           console.warn(e);
+          setConnectionStatus('error', e.message);
         }
       }
 
@@ -2387,12 +2457,14 @@
             entries = temp;
             updateNextId();
             renderTable();
+            setConnectionStatus('success');
           })
           .catch((error) => {
             console.warn("Firestore fetch failed, using local storage: ", error);
             if (error.code === 'permission-denied' || error.message.includes('permission')) {
-              firebaseStatus.textContent = '⚠️ ดึงข้อมูลคลาวด์ล้มเหลว: เกิดข้อผิดพลาดด้านสิทธิ์ (Permission Denied) กรุณาแก้ไขแท็บ Rules ใน Firebase Console ให้เป็น allow read, write: if true;';
-              firebaseStatus.style.color = 'var(--danger)';
+              setConnectionStatus('error', 'ดึงข้อมูลคลาวด์ล้มเหลว: เกิดข้อผิดพลาดด้านสิทธิ์ (Permission Denied) กรุณาแก้ไขแท็บ Rules ใน Firebase Console ให้เป็น allow read, write: if true;');
+            } else {
+              setConnectionStatus('error', error.message);
             }
           });
       }
@@ -2411,8 +2483,9 @@
           }).catch(err => {
             console.error("Firestore sync error: ", err);
             if (err.code === 'permission-denied' || err.message.includes('permission')) {
-              firebaseStatus.textContent = '⚠️ บันทึกออนไลน์ล้มเหลว: เกิดข้อผิดพลาดด้านสิทธิ์ (Permission Denied) กรุณาแก้ไขแท็บ Rules ใน Firebase Console ให้เป็น allow read, write: if true;';
-              firebaseStatus.style.color = 'var(--danger)';
+              setConnectionStatus('error', 'บันทึกออนไลน์ล้มเหลว: เกิดข้อผิดพลาดด้านสิทธิ์ (Permission Denied) กรุณาแก้ไขแท็บ Rules ใน Firebase Console ให้เป็น allow read, write: if true;');
+            } else {
+              setConnectionStatus('error', err.message);
             }
           });
         });
