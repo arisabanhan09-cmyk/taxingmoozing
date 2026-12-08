@@ -1261,7 +1261,7 @@
       sortColId: null,
       sortAsc: true,
       firebaseConfig: {
-       projectId: 'taxingmoozing',
+        projectId: 'taxingmoozing',
          apiKey: 'AIzaSyDHrLrWy9iqaBxrOjztDoJQiZz4Oxv2HL0',
         authDomain: 'taxingmoozing.firebaseapp.com',
         appId: '1:308332216537:web:66b491612e677f89cbbec8',
@@ -1840,6 +1840,15 @@
       const commitEdit = () => {
         const newVal = input.value.trim();
         row[colId] = col.type === 'number' && newVal !== '' ? parseNumeric(newVal) : newVal;
+
+        // Automatically switch filter to the new month if date is edited inline
+        if (col.type === 'date') {
+          const mLabel = getMonthYearLabel(newVal);
+          const monthSelect = document.getElementById('monthFilterSelect');
+          if (monthSelect && mLabel && mLabel !== 'ไม่ระบุวันที่') {
+            monthSelect.value = mLabel;
+          }
+        }
 
         // If user edited partnerName and it matches a known partner, fill taxId if empty
         if (col.type === 'partner') {
@@ -2541,6 +2550,12 @@
 
         if (!hasValue) return;
 
+        let targetMonthLabel = 'all';
+        const dateCol = store.columns.find(c => c.type === 'date');
+        if (dateCol && rowData[dateCol.id]) {
+          targetMonthLabel = getMonthYearLabel(rowData[dateCol.id]);
+        }
+
         // Automatically add new partner to Partner Directory if both partner & taxId exist
         const partnerCol = store.columns.find(c => c.type === 'partner');
         const taxCol = store.columns.find(c => c.type === 'taxId');
@@ -2556,6 +2571,11 @@
           state.editingRowId = null;
         } else {
           store.rows.push(Object.assign({ id: 'row_' + Date.now() }, rowData));
+        }
+
+        const monthSelect = document.getElementById('monthFilterSelect');
+        if (monthSelect && targetMonthLabel !== 'all') {
+          monthSelect.value = targetMonthLabel;
         }
 
         saveState();
