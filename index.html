@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
   <!-- Firebase Compat SDKs -->
-<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+ <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-firestore-compat.js"></script>
 
   <style>
@@ -2288,7 +2288,7 @@
           };
           const savedConfig = localStorage.getItem(STORAGE_KEYS.FB_CONFIG);
           let parsed = savedConfig ? JSON.parse(savedConfig) : null;
-          if (!parsed || !parsed.apiKey) {
+          if (!parsed || !parsed.apiKey || parsed.apiKey.includes('xxx')) {
             parsed = DEFAULT_CONFIG;
           }
           
@@ -2328,8 +2328,11 @@
 
           const savedConfig = localStorage.getItem(STORAGE_KEYS.FB_CONFIG);
           let parsed = savedConfig ? JSON.parse(savedConfig) : null;
-          if (!parsed || !parsed.apiKey) {
+          
+          // Auto-detect and overwrite old placeholder config in LocalStorage
+          if (!parsed || !parsed.apiKey || parsed.apiKey.includes('xxx')) {
             parsed = DEFAULT_CONFIG;
+            localStorage.setItem(STORAGE_KEYS.FB_CONFIG, JSON.stringify(DEFAULT_CONFIG));
           }
 
           if (parsed && parsed.enabled && typeof firebase !== 'undefined') {
