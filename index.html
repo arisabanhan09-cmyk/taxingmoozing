@@ -1261,11 +1261,12 @@
       sortColId: null,
       sortAsc: true,
       firebaseConfig: {
-         projectId: 'taxingmoozing',
+       projectId: 'taxingmoozing',
          apiKey: 'AIzaSyDHrLrWy9iqaBxrOjztDoJQiZz4Oxv2HL0',
         authDomain: 'taxingmoozing.firebaseapp.com',
         appId: '1:308332216537:web:66b491612e677f89cbbec8',
 
+        connected: false
       }
     };
 
@@ -1284,7 +1285,51 @@
       }
     }
 
+    function parseDateToTimestamp(dateStr) {
+      if (!dateStr) return 0;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+        return new Date(dateStr).getTime() || 0;
+      }
+      if (dateStr.includes('/')) {
+        const parts = dateStr.split('/');
+        if (parts.length === 3) {
+          let d = parts[0].padStart(2, '0');
+          let m = parts[1].padStart(2, '0');
+          let y = parts[2];
+          const p0 = parseInt(parts[0]);
+          const p1 = parseInt(parts[1]);
+          if (p0 <= 12 && p1 > 12) { // MM/DD/YYYY
+            d = parts[1].padStart(2, '0');
+            m = parts[0].padStart(2, '0');
+          }
+          if (y.length === 2) {
+            y = '20' + y;
+          }
+          return new Date(`${y}-${m}-${d}`).getTime() || 0;
+        }
+      }
+      return 0;
+    }
+
+    function sortStoreRowsByDate(rows, dateColId) {
+      return rows.sort((a, b) => {
+        const ta = parseDateToTimestamp(a[dateColId]);
+        const tb = parseDateToTimestamp(b[dateColId]);
+        if (ta === 0 && tb !== 0) return 1; // Put empty dates at the bottom
+        if (tb === 0 && ta !== 0) return -1;
+        return ta - tb;
+      });
+    }
+
     function saveState() {
+      // Automatically sort rows in each store chronologically by date
+      state.stores.forEach(store => {
+        const dateCol = store.columns.find(c => c.type === 'date');
+        if (dateCol) {
+          store.rows = sortStoreRowsByDate(store.rows, dateCol.id);
+        }
+      });
+
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch (e) {
@@ -2163,21 +2208,93 @@
       }
     }
 
-    function copyTableToClipboard() {
+    async function copyTableToClipboard() {
       const store = getActiveStore();
-      const headers = ['ลำดับ', ...store.columns.map(c => c.label)].join('\t');
-      const lines = store.rows.map((row, idx) => {
+      const monthFilter = document.getElementById('monthFilterSelect')?.value || 'all';
+      const searchQ = (document.getElementById('sheetSearchInput')?.value || '').trim().toLowerCase();
+      const dateCol = store.columns.find(c => c.type === 'date');
+
+      const displayRows = store.rows.filter(row => {
+        if (monthFilter !== 'all' && dateCol) {
+          const rowMonthLabel = getMonthYearLabel(row[dateCol.id]);
+          if (rowMonthLabel !== monthFilter) return false;
+        }
+        if (!searchQ) return true;
+        return store.columns.some(col => String(row[col.id] ?? '').toLowerCase().includes(searchQ));
+      });
+
+      const titleText = monthFilter !== 'all' ? `ยอดซื้อเดือน ${monthFilter}` : (store.bannerTitle || 'ยอดซื้อเดือน กันยายน 2569');
+      const themeBg = store.themeBg || '#b7d7a8';
+      const themeText = store.themeText || '#c00000';
+
+      let html = `<table style="border-collapse: collapse; font-family: sans-serif;">`;
+      html += `<tr><th colspan="${store.columns.length + 1}" style="background-color: ${themeBg}; color: ${themeText}; font-size: 16pt; font-weight: bold; text-align: center; border: 1px solid #333333; padding: 10px;">${escapeHtml(titleText)}</th></tr>`;
+      html += `<tr>`;
+      html += `<th style="background-color: #ffffff; color: #000000; font-weight: bold; border: 1px solid #333333; text-align: center; padding: 6px;">ลำดับ</th>`;
+      store.columns.forEach(col => {
+        html += `<th style="background-color: #ffffff; color: #000000; font-weight: bold; border: 1px solid #333333; text-align: center; padding: 6px;">${escapeHtml(col.label)}</th>`;
+      });
+      html += `</tr>`;
+
+      displayRows.forEach((row, idx) => {
+        html += `<tr>`;
+        html += `<td style="border: 1px solid #333333; text-align: center; padding: 6px;">${idx + 1}</td>`;
+        store.columns.forEach(col => {
+          const rawVal = row[col.id] ?? '';
+          let formatted = rawVal;
+          let align = col.align || 'left';
+          if (col.type === 'number' && rawVal !== '') {
+            formatted = formatNumber(rawVal);
+          } else if (col.type === 'date' && rawVal !== '') {
+            formatted = formatDateDisplay(rawVal);
+          }
+          html += `<td style="border: 1px solid #333333; text-align: ${align}; padding: 6px;">${escapeHtml(formatted)}</td>`;
+        });
+        html += `</tr>`;
+      });
+
+      html += `<tr>`;
+      html += `<td style="border: 1px solid #333333; text-align: center; font-weight: bold; padding: 6px;">รวม</td>`;
+      store.columns.forEach((col, idx) => {
+        if (col.type === 'number') {
+          const sum = displayRows.reduce((acc, r) => acc + parseNumeric(r[col.id]), 0);
+          html += `<td style="border: 1px solid #333333; text-align: right; font-weight: bold; padding: 6px;">${formatNumber(sum)}</td>`;
+        } else if (idx === 0) {
+          html += `<td style="border: 1px solid #333333; text-align: left; font-weight: bold; padding: 6px;">รวม (${displayRows.length} รายการ)</td>`;
+        } else {
+          html += `<td style="border: 1px solid #333333; padding: 6px;"></td>`;
+        }
+      });
+      html += `</tr>`;
+      html += `</table>`;
+
+      const plainHeaders = ['ลำดับ', ...store.columns.map(c => c.label)].join('\t');
+      const plainLines = displayRows.map((row, idx) => {
         const vals = store.columns.map(c => c.type === 'number' ? formatNumber(row[c.id]) : (row[c.id] ?? ''));
         return [idx + 1, ...vals].join('\t');
       });
-      const tsv = [store.bannerTitle, headers, ...lines].join('\n');
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(tsv);
+      const plainText = [titleText, plainHeaders, ...plainLines].join('\n');
+
+      try {
+        const clipboardItem = new ClipboardItem({
+          'text/plain': new Blob([plainText], { type: 'text/plain;charset=utf-8' }),
+          'text/html': new Blob([html], { type: 'text/html;charset=utf-8' })
+        });
+        await navigator.clipboard.write([clipboardItem]);
+
+        const btn = document.getElementById('btnCopyTableClipboard');
+        const originalText = btn.textContent;
+        btn.textContent = 'คัดลอกพร้อมสีและดีไซน์แล้ว! (นำไปวางใน Excel ได้เลย)';
+        setTimeout(() => { btn.textContent = originalText; }, 3000);
+      } catch (err) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(plainText);
+        }
+        const btn = document.getElementById('btnCopyTableClipboard');
+        const originalText = btn.textContent;
+        btn.textContent = 'คัดลอกตารางเป็นข้อความแล้ว';
+        setTimeout(() => { btn.textContent = originalText; }, 3000);
       }
-      const btn = document.getElementById('btnCopyTableClipboard');
-      const originalText = btn.textContent;
-      btn.textContent = 'คัดลอกตารางแล้ว (นำไปวางใน Excel ได้เลย)';
-      setTimeout(() => { btn.textContent = originalText; }, 2200);
     }
 
     /*************************************************************************
