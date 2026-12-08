@@ -830,7 +830,9 @@
         </div>
 
         <div class="toolbar-group">
-          <input type="search" id="sheetSearchInput" class="input" style="width: 250px;" placeholder="ค้นหาในตาราง (ชื่อ, เลขภาษี, Invoice)...">
+          <label for="monthFilterSelect" style="font-size: 13px; font-weight: 600; color: var(--muted);">แสดงเดือน:</label>
+          <select id="monthFilterSelect" class="select" style="width: 185px; font-size: 13px; padding: 5px 8px;"></select>
+          <input type="search" id="sheetSearchInput" class="input" style="width: 230px;" placeholder="ค้นหาในตาราง (ชื่อ, เลขภาษี, Invoice)...">
         </div>
       </div>
 
@@ -1132,12 +1134,63 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL 4: EXPORT EXCEL OPTIONS ==================== -->
+  <div class="modal-backdrop" id="exportExcelOptionsModal" role="dialog" aria-modal="true" aria-labelledby="exportOptionsTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="exportOptionsTitle">ตัวเลือกการส่งออกไฟล์ Excel (.xlsx)</h3>
+        <button type="button" class="btn btn-sm btn-secondary" data-close-modal="exportExcelOptionsModal">ปิด</button>
+      </div>
+      <div class="modal-body">
+        <div class="card" style="background: var(--surface-subtle); border-color: var(--border); margin-bottom: 16px;">
+          <p style="margin: 0 0 8px 0; font-weight: 600;">เลือกรูปแบบการส่งออกคีย์ภาษีของร้าน: <span id="exportStoreNameText" style="color: var(--brand); font-weight: bold;"></span></p>
+          <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 12px;">
+            
+            <label style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer;">
+              <input type="radio" name="excelExportScope" value="all_single" checked style="margin-top: 4px;">
+              <div>
+                <strong style="color: var(--ink);">ส่งออกทั้งหมดรวมใน Sheet เดียว</strong>
+                <div style="font-size: 13px; color: var(--muted);">รวมรายการทั้งหมดของร้านนี้ไว้ในตารางแผ่นงานเดียว</div>
+              </div>
+            </label>
+
+            <label style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer;">
+              <input type="radio" name="excelExportScope" value="by_month" style="margin-top: 4px;">
+              <div>
+                <strong style="color: var(--ink);">ส่งออกทั้งหมดแยก Sheet ตามรายเดือน</strong>
+                <div style="font-size: 13px; color: var(--muted);">ระบบจะจัดกลุ่มข้อมูลตามเดือนของวันที่คีย์ และแยกเป็น Sheet (แถบแผ่นงาน) ละหนึ่งเดือนให้อัตโนมัติ</div>
+              </div>
+            </label>
+
+            <label style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer;">
+              <input type="radio" name="excelExportScope" value="single_month" style="margin-top: 4px;">
+              <div>
+                <strong style="color: var(--ink);">ส่งออกเฉพาะเดือนที่ต้องการ</strong>
+                <div style="font-size: 13px; color: var(--muted); margin-bottom: 6px;">เลือกส่งออกเฉพาะบางเดือนที่มีข้อมูลอยู่ในระบบ</div>
+                <div style="display: flex; gap: 8px; align-items: center;" id="exportMonthSelectContainer">
+                  <select id="exportSelectMonth" class="select" style="width: 240px;">
+                    <!-- Dynamically populated months -->
+                  </select>
+                </div>
+              </div>
+            </label>
+
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="exportExcelOptionsModal">ยกเลิก</button>
+        <button type="button" class="btn btn-primary" id="btnConfirmExportExcel">ดาวน์โหลดไฟล์ Excel (.xlsx)</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     /*************************************************************************
      * INITIAL REAL DATA EXTRACTED DIRECTLY FROM USER'S UPLOADED SCREENSHOT
      *************************************************************************/
     const DEFAULT_COLUMNS = [
-      { id: 'date', label: 'วดป.', type: 'text', align: 'center', width: '115px' },
+      { id: 'date', label: 'วดป.', type: 'date', align: 'center', width: '115px' },
       { id: 'partnerName', label: 'รายการ', type: 'partner', align: 'left', width: 'auto' },
       { id: 'taxId', label: 'เลขผู้เสียภาษี', type: 'taxId', align: 'center', width: '185px' },
       { id: 'invoiceNo', label: 'Tax Invoice', type: 'text', align: 'center', width: '175px' },
@@ -1209,10 +1262,9 @@
       sortAsc: true,
       firebaseConfig: {
         projectId: '',
-         apiKey: 'AIzaSyDHrLrWy9iqaBxrOjztDoJQiZz4Oxv2HL0',
-        authDomain: 'taxingmoozing.firebaseapp.com',
-        appId: '1:308332216537:web:66b491612e677f89cbbec8',
-
+        apiKey: '',
+        authDomain: '',
+        appId: '',
         connected: false
       }
     };
@@ -1269,6 +1321,139 @@
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+    }
+
+    /*************************************************************************
+     * DATE PICKER & CALENDAR CONVERSION HELPERS
+     *************************************************************************/
+    function formatDateForInput(val) {
+      if (!val) return '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+        return val;
+      }
+      if (val.includes('/')) {
+        const parts = val.split('/');
+        if (parts.length === 3) {
+          let d = parts[0].padStart(2, '0');
+          let m = parts[1].padStart(2, '0');
+          let y = parts[2];
+          const p0 = parseInt(parts[0]);
+          const p1 = parseInt(parts[1]);
+          if (p0 <= 12 && p1 > 12) { // MM/DD/YYYY
+            d = parts[1].padStart(2, '0');
+            m = parts[0].padStart(2, '0');
+          }
+          if (y.length === 2) {
+            y = '20' + y;
+          }
+          return `${y}-${m}-${d}`;
+        }
+      }
+      return '';
+    }
+
+    function formatDateDisplay(val) {
+      if (!val) return '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+        const parts = val.split('-');
+        return `${parts[2]}/${parts[1]}/${parts[0]}`;
+      }
+      return String(val);
+    }
+
+    function getMonthYearLabel(dateStr) {
+      if (!dateStr) return 'ไม่ระบุวันที่';
+      let dateObj = null;
+      if (dateStr.includes('-')) {
+        const parts = dateStr.split('-');
+        if (parts.length === 3 && parts[0].length === 4) {
+          dateObj = new Date(parts[0], parseInt(parts[1]) - 1, parts[2]);
+        }
+      } else if (dateStr.includes('/')) {
+        const parts = dateStr.split('/');
+        if (parts.length === 3) {
+          const p0 = parseInt(parts[0]);
+          const p1 = parseInt(parts[1]);
+          const p2 = parseInt(parts[2]);
+          if (p0 > 12) { // DD/MM/YYYY
+            dateObj = new Date(p2, p1 - 1, p0);
+          } else { // MM/DD/YYYY
+            dateObj = new Date(p2, p0 - 1, p1);
+          }
+        }
+      }
+
+      if (!dateObj || isNaN(dateObj.getTime())) {
+        return 'ไม่ระบุวันที่';
+      }
+
+      const thaiMonths = [
+        'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
+        'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'
+      ];
+      
+      const month = dateObj.getMonth();
+      let year = dateObj.getFullYear();
+      if (year < 2500) year += 543; // Convert to Buddhist Era
+      
+      return `${thaiMonths[month]} ${year}`;
+    }
+
+    function populateExportMonthsDropdown() {
+      const store = getActiveStore();
+      const select = document.getElementById('exportSelectMonth');
+      if (!select) return;
+
+      const uniqueMonthsMap = {};
+      store.rows.forEach(row => {
+        const dateCol = store.columns.find(c => c.type === 'date');
+        if (dateCol && row[dateCol.id]) {
+          const label = getMonthYearLabel(row[dateCol.id]);
+          uniqueMonthsMap[label] = true;
+        }
+      });
+
+      const uniqueMonths = Object.keys(uniqueMonthsMap);
+      if (uniqueMonths.length === 0) {
+        select.innerHTML = '<option value="">(ไม่มีข้อมูลวันที่ในตาราง)</option>';
+      } else {
+        select.innerHTML = uniqueMonths.map(m => 
+          `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`
+        ).join('');
+      }
+    }
+
+    function populateMonthFilterDropdown() {
+      const store = getActiveStore();
+      const select = document.getElementById('monthFilterSelect');
+      if (!select) return;
+
+      const previousValue = select.value || 'all';
+
+      const uniqueMonthsMap = {};
+      const dateCol = store.columns.find(c => c.type === 'date');
+      if (dateCol) {
+        store.rows.forEach(row => {
+          if (row[dateCol.id]) {
+            const label = getMonthYearLabel(row[dateCol.id]);
+            uniqueMonthsMap[label] = true;
+          }
+        });
+      }
+
+      const uniqueMonths = Object.keys(uniqueMonthsMap);
+      let optionsHtml = '<option value="all">แสดงทั้งหมด</option>';
+      uniqueMonths.forEach(m => {
+        optionsHtml += `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`;
+      });
+
+      select.innerHTML = optionsHtml;
+
+      if (select.querySelector(`option[value="${previousValue}"]`)) {
+        select.value = previousValue;
+      } else {
+        select.value = 'all';
+      }
     }
 
     /*************************************************************************
@@ -1341,7 +1526,10 @@
       document.getElementById('btnCancelEditRow').style.display = editingRow ? 'inline-flex' : 'none';
 
       container.innerHTML = store.columns.map(col => {
-        const val = editingRow ? (editingRow[col.id] ?? '') : '';
+        let val = editingRow ? (editingRow[col.id] ?? '') : '';
+        if (col.type === 'date') {
+          val = formatDateForInput(val);
+        }
         const isPartnerField = col.type === 'partner' || col.type === 'taxId';
         const placeholder = col.type === 'partner'
           ? 'พิมพ์ชื่อพาร์ทเนอร์เพื่อค้นหา...'
@@ -1351,11 +1539,13 @@
               ? '0.00'
               : `ระบุ ${col.label}`;
 
+        const inputType = col.type === 'date' ? 'date' : 'text';
+
         return `
           <div class="field-group">
             <label for="entry_${escapeHtml(col.id)}">${escapeHtml(col.label)}</label>
             <input
-              type="text"
+              type="${inputType}"
               id="entry_${escapeHtml(col.id)}"
               data-col-id="${escapeHtml(col.id)}"
               data-col-type="${escapeHtml(col.type)}"
@@ -1434,6 +1624,9 @@
      *************************************************************************/
     function renderExcelTable() {
       const store = getActiveStore();
+      
+      populateMonthFilterDropdown();
+
       const table = document.getElementById('excelTaxTable');
       const bannerCell = document.getElementById('excelBannerCell');
       const bannerInput = document.getElementById('bannerTitleInput');
@@ -1452,7 +1645,13 @@
 
       // Colspan of banner cell = 1 (ลำดับ) + store.columns.length
       bannerCell.setAttribute('colspan', String(store.columns.length + 1));
-      bannerInput.value = store.bannerTitle || 'ยอดซื้อเดือน กันยายน 2569';
+
+      const monthFilter = document.getElementById('monthFilterSelect')?.value || 'all';
+      if (monthFilter !== 'all') {
+        bannerInput.value = `ยอดซื้อเดือน ${monthFilter}`;
+      } else {
+        bannerInput.value = store.bannerTitle || 'ยอดซื้อเดือน กันยายน 2569';
+      }
 
       // Render Column Headers: ลำดับ + Dynamic Columns + แก้ไข/ลบ
       colHeaderRow.innerHTML = `
@@ -1472,7 +1671,15 @@
 
       // Filter & Sort rows
       const searchQ = (document.getElementById('sheetSearchInput')?.value || '').trim().toLowerCase();
+      const dateCol = store.columns.find(c => c.type === 'date');
+
       let displayRows = store.rows.filter(row => {
+        // Apply month filter
+        if (monthFilter !== 'all' && dateCol) {
+          const rowMonthLabel = getMonthYearLabel(row[dateCol.id]);
+          if (rowMonthLabel !== monthFilter) return false;
+        }
+        // Apply search query filter
         if (!searchQ) return true;
         return store.columns.some(col => String(row[col.id] ?? '').toLowerCase().includes(searchQ));
       });
@@ -1503,9 +1710,14 @@
         tbody.innerHTML = displayRows.map((row, index) => {
           const cellsHtml = store.columns.map(col => {
             const rawVal = row[col.id] ?? '';
-            const formatted = col.type === 'number' && rawVal !== ''
-              ? formatNumber(rawVal)
-              : escapeHtml(rawVal);
+            let formatted = '';
+            if (col.type === 'number' && rawVal !== '') {
+              formatted = formatNumber(rawVal);
+            } else if (col.type === 'date' && rawVal !== '') {
+              formatted = formatDateDisplay(rawVal);
+            } else {
+              formatted = escapeHtml(rawVal);
+            }
             const alignClass = col.align === 'right'
               ? 'cell-right'
               : col.align === 'center'
@@ -1745,7 +1957,8 @@
           <span style="font-weight:700; text-align:center;">#${idx + 1}</span>
           <input type="text" class="input" value="${escapeHtml(col.label)}" onchange="updateDraftCol(${idx}, 'label', this.value)" placeholder="ชื่อหัวข้อคอลัมน์">
           <select class="select" onchange="updateDraftCol(${idx}, 'type', this.value)">
-            <option value="text" ${col.type === 'text' ? 'selected' : ''}>ข้อความ / วันที่</option>
+            <option value="text" ${col.type === 'text' ? 'selected' : ''}>ข้อความทั่วไป</option>
+            <option value="date" ${col.type === 'date' ? 'selected' : ''}>วันที่ (ปฏิทิน)</option>
             <option value="partner" ${col.type === 'partner' ? 'selected' : ''}>ชื่อพาร์ทเนอร์ (ค้นหาอัตโนมัติ)</option>
             <option value="taxId" ${col.type === 'taxId' ? 'selected' : ''}>เลขผู้เสียภาษี</option>
             <option value="number" ${col.type === 'number' ? 'selected' : ''}>ตัวเลข / จำนวนเงิน (รวมยอด)</option>
@@ -1837,43 +2050,116 @@
 
     function exportCurrentStoreToExcel() {
       const store = getActiveStore();
-      const headers = ['ลำดับ', ...store.columns.map(c => c.label)];
-      const dataRows = store.rows.map((row, idx) => [
-        idx + 1,
-        ...store.columns.map(col => col.type === 'number' ? parseNumeric(row[col.id]) : (row[col.id] ?? ''))
-      ]);
+      document.getElementById('exportStoreNameText').textContent = store.name;
+      populateExportMonthsDropdown();
+      openModal('exportExcelOptionsModal');
+    }
 
-      // Calculate total row
-      const totalRow = [
+    function executeExcelExport() {
+      const store = getActiveStore();
+      const scope = document.querySelector('input[name="excelExportScope"]:checked')?.value || 'all_single';
+      const selectedMonth = document.getElementById('exportSelectMonth').value;
+
+      if (typeof XLSX === 'undefined') {
+        copyTableToClipboard();
+        return;
+      }
+
+      const wb = XLSX.utils.book_new();
+
+      const getHeaders = (cols) => ['ลำดับ', ...cols.map(c => c.label)];
+      const getRowDataArray = (rows, cols) => rows.map((row, idx) => [
+        idx + 1,
+        ...cols.map(col => col.type === 'number' ? parseNumeric(row[col.id]) : (col.type === 'date' ? formatDateDisplay(row[col.id]) : (row[col.id] ?? '')))
+      ]);
+      const getTotalRowArray = (rows, cols) => [
         'รวม',
-        ...store.columns.map(col => {
+        ...cols.map(col => {
           if (col.type === 'number') {
-            return store.rows.reduce((sum, r) => sum + parseNumeric(r[col.id]), 0);
+            return rows.reduce((sum, r) => sum + parseNumeric(r[col.id]), 0);
           }
           return '';
         })
       ];
 
-      const sheetAoA = [
-        [store.bannerTitle || 'รายงานภาษี'],
-        headers,
-        ...dataRows,
-        totalRow
-      ];
+      if (scope === 'all_single') {
+        const headers = getHeaders(store.columns);
+        const dataRows = getRowDataArray(store.rows, store.columns);
+        const totalRow = getTotalRowArray(store.rows, store.columns);
 
-      if (typeof XLSX !== 'undefined') {
-        const wb = XLSX.utils.book_new();
+        const sheetAoA = [
+          [store.bannerTitle || 'รายงานภาษี'],
+          headers,
+          ...dataRows,
+          totalRow
+        ];
+
         const ws = XLSX.utils.aoa_to_sheet(sheetAoA);
-        XLSX.utils.book_append_sheet(wb, ws, 'TaxReport');
-        const safeFilename = (store.bannerTitle || 'tax_report').replace(/[\\/:*?"<>|]/g, '_') + '.xlsx';
-        try {
-          XLSX.writeFile(wb, safeFilename);
-        } catch (err) {
-          // Fallback inside strict sandbox
-          copyTableToClipboard();
+        XLSX.utils.book_append_sheet(wb, ws, 'TaxReport_All');
+
+      } else if (scope === 'single_month') {
+        const dateCol = store.columns.find(c => c.type === 'date');
+        const filteredRows = store.rows.filter(row => {
+          if (!dateCol) return false;
+          return getMonthYearLabel(row[dateCol.id]) === selectedMonth;
+        });
+
+        if (filteredRows.length === 0) {
+          alert('ไม่พบข้อมูลของเดือนที่เลือก');
+          return;
         }
-      } else {
+
+        const headers = getHeaders(store.columns);
+        const dataRows = getRowDataArray(filteredRows, store.columns);
+        const totalRow = getTotalRowArray(filteredRows, store.columns);
+
+        const sheetAoA = [
+          [`${store.bannerTitle || 'รายงานภาษี'} - ${selectedMonth}`],
+          headers,
+          ...dataRows,
+          totalRow
+        ];
+
+        const ws = XLSX.utils.aoa_to_sheet(sheetAoA);
+        const safeSheetName = selectedMonth.replace(/[\\/:*?"<>|]/g, '_').slice(0, 31);
+        XLSX.utils.book_append_sheet(wb, ws, safeSheetName || 'FilteredReport');
+
+      } else if (scope === 'by_month') {
+        const dateCol = store.columns.find(c => c.type === 'date');
+        const groups = {};
+
+        store.rows.forEach(row => {
+          const mLabel = dateCol && row[dateCol.id] ? getMonthYearLabel(row[dateCol.id]) : 'ไม่ระบุวันที่';
+          if (!groups[mLabel]) groups[mLabel] = [];
+          groups[mLabel].push(row);
+        });
+
+        Object.keys(groups).forEach(mLabel => {
+          const groupRows = groups[mLabel];
+          const headers = getHeaders(store.columns);
+          const dataRows = getRowDataArray(groupRows, store.columns);
+          const totalRow = getTotalRowArray(groupRows, store.columns);
+
+          const sheetAoA = [
+            [`${store.bannerTitle || 'รายงานภาษี'} - ${mLabel}`],
+            headers,
+            ...dataRows,
+            totalRow
+          ];
+
+          const ws = XLSX.utils.aoa_to_sheet(sheetAoA);
+          const safeSheetName = mLabel.replace(/[\\/:*?"<>|]/g, '_').slice(0, 31);
+          XLSX.utils.book_append_sheet(wb, ws, safeSheetName || 'MonthlyReport');
+        });
+      }
+
+      const safeFilename = (store.bannerTitle || 'tax_report').replace(/[\\/:*?"<>|]/g, '_') + '.xlsx';
+      try {
+        XLSX.writeFile(wb, safeFilename);
+        closeModal('exportExcelOptionsModal');
+      } catch (err) {
         copyTableToClipboard();
+        closeModal('exportExcelOptionsModal');
       }
     }
 
@@ -2116,6 +2402,10 @@
         renderExcelTable();
       });
 
+      document.getElementById('monthFilterSelect').addEventListener('change', () => {
+        renderExcelTable();
+      });
+
       // Quick Entry Form Submit (Add or Update Row)
       document.getElementById('quickEntryForm').addEventListener('submit', (e) => {
         e.preventDefault();
@@ -2276,6 +2566,7 @@
 
       // Export Excel & Copy
       document.getElementById('btnExportExcel').addEventListener('click', exportCurrentStoreToExcel);
+      document.getElementById('btnConfirmExportExcel').addEventListener('click', executeExcelExport);
       document.getElementById('btnCopyTableClipboard').addEventListener('click', copyTableToClipboard);
 
       // Partner Management Events
