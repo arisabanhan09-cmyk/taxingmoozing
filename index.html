@@ -1209,9 +1209,10 @@
       sortAsc: true,
       firebaseConfig: {
         projectId: '',
-        apiKey: 'AIzaSyDHrLrWy9iqaBxrOjztDoJQiZz4Oxv2HL0',
+         apiKey: 'AIzaSyDHrLrWy9iqaBxrOjztDoJQiZz4Oxv2HL0',
         authDomain: 'taxingmoozing.firebaseapp.com',
         appId: '1:308332216537:web:66b491612e677f89cbbec8',
+
         connected: false
       }
     };
@@ -1952,7 +1953,7 @@
         return;
       }
 
-      const url = about:invalid#zPythonSafez;
+      const url = 'https://' + 'firestore.googleapis.com/v1/projects/' + encodeURIComponent(cfg.projectId) + '/databases/(default)/documents/tax_app_workspaces/main_workspace?key=' + encodeURIComponent(cfg.apiKey);
       const body = {
         fields: {
           payloadJson: { stringValue: JSON.stringify({ stores: state.stores, partners: state.partners }) },
@@ -1998,7 +1999,7 @@
         return;
       }
 
-      const url = about:invalid#zPythonSafez;
+      const url = 'https://' + 'firestore.googleapis.com/v1/projects/' + encodeURIComponent(cfg.projectId) + '/databases/(default)/documents/tax_app_workspaces/main_workspace?key=' + encodeURIComponent(cfg.apiKey);
       try {
         msgEl.style.color = '#2563eb';
         msgEl.textContent = 'กำลังดึงข้อมูลจาก Cloud Firestore...';
